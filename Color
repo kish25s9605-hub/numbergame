@@ -1,0 +1,212 @@
+<!doctype html>
+
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>버튼 기록 게임 🚦</title>  <style>
+    body {
+      margin: 0;
+      font-family: 'Pretendard','Noto Sans KR',sans-serif;
+      background:#0c0c0c;
+      color:white;
+      display:flex;
+      flex-direction:column;
+      align-items:center;
+      padding:20px;
+    }
+
+    h1{ text-align:center; margin-top:10px; }
+
+    .desc-box{
+      background:rgba(255,255,255,0.08);
+      padding:16px;
+      border-radius:12px;
+      font-size:15px;
+      line-height:1.5;
+      max-width:400px;
+      text-align:center;
+      margin-bottom:20px;
+    }
+
+    #startBtn{
+      background:linear-gradient(90deg, #ff9a28, #ff7b00);
+      color:black;
+      border:none;
+      padding:18px 40px;
+      font-size:20px;
+      border-radius:40px;
+      cursor:pointer;
+      width:80%;
+      max-width:360px;
+      margin-top:10px;
+    }
+
+    #countdown{
+      font-size:56px;
+      margin:10px;
+      font-weight:700;
+      color:#ff9a28;
+    }
+
+    .game-container{
+      display:none;
+      flex-direction:column;
+      align-items:center;
+      margin-top:20px;
+      gap:20px;
+      width:100%;
+    }
+
+    .grid{
+      display:grid;
+      gap:10px;
+      justify-content:center;
+      width:100%;
+      max-width:400px;
+    }
+
+    .square{
+      width:100%;
+      aspect-ratio:1/1;
+      background:#1a1a1a;
+      border-radius:10px;
+      transition:.15s;
+    }
+
+    .square.active{
+      background:#ff9a28;
+    }
+
+    #timer,#result{
+      font-size:20px;
+      margin-top:10px;
+      text-align:center;
+    }
+
+    #records{
+      margin-top:30px;
+      color:#ccc;
+      text-align:center;
+      font-size:15px;
+    }
+  </style></head><body>  <h1>🚦 버튼 기록 게임</h1>  <div class="desc-box">
+    3개의 라운드(3 / 9 / 16 버튼)를 모두 가능한 빨리 누르세요!  
+    <br>각 라운드 기록이 합산되어 최종 기록이 리더보드에 저장됩니다.
+  </div><button id="startBtn">플레이하기</button>
+
+  <div id="countdown"></div>  <div class="game-container" id="game">
+    <div id="grid" class="grid"></div>
+    <div id="timer">시간: 0.00초</div>
+  </div>  <div id="result"></div>
+  <div id="records"></div><script>
+  const startBtn=document.getElementById("startBtn");
+  const countdown=document.getElementById("countdown");
+  const game=document.getElementById("game");
+  const grid=document.getElementById("grid");
+  const timerDisplay=document.getElementById("timer");
+  const result=document.getElementById("result");
+  const recordsDiv=document.getElementById("records");
+
+  let rounds=[3,9,16];
+  let roundIndex=0;
+  let startTime=0, interval=null, activeCount=0;
+  let totalTime=0;
+
+  startBtn.onclick=()=>{
+    result.textContent="";
+    totalTime=0;
+
+    countdown.textContent="3";
+    let c=3;
+
+    let t=setInterval(()=>{
+      c--;
+      countdown.textContent=c>0?c:"";
+      if(c===0){
+        clearInterval(t);
+        countdown.textContent="";
+        startRound();
+      }
+    },1000);
+  };
+
+  function startRound(){
+    startBtn.style.display="none";
+    game.style.display="flex";
+
+    const amount=rounds[roundIndex];
+    setupGrid(amount);
+
+    startTime=performance.now();
+    interval=setInterval(()=>{
+      const t=(performance.now()-startTime)/1000;
+      timerDisplay.textContent="시간: "+t.toFixed(2)+"초";
+    },20);
+  }
+
+  function setupGrid(n){
+    grid.innerHTML="";
+    if(n===3||n===9) grid.style.gridTemplateColumns="repeat(3, 1fr)";
+    else grid.style.gridTemplateColumns="repeat(4, 1fr)";
+
+    activeCount=n;
+
+    for(let i=0;i<n;i++){
+      const s=document.createElement("div");
+      s.className="square active";
+      s.onclick=()=>press(s);
+      s.ontouchstart=(e)=>{e.preventDefault();press(s);} 
+      grid.appendChild(s);
+    }
+  }
+
+  function press(s){
+    if(!s.classList.contains("active"))return;
+    s.classList.remove("active");
+    activeCount--;
+    if(activeCount===0) finishRound();
+  }
+
+  function finishRound(){
+    clearInterval(interval);
+    const record=((performance.now()-startTime)/1000);
+    totalTime+=record;
+
+    result.textContent=`라운드 ${roundIndex+1} 완료! 기록: ${record.toFixed(2)}초`;
+
+    roundIndex++;
+
+    if(roundIndex<rounds.length){
+      startBtn.textContent="다음 라운드 시작";
+      startBtn.style.display="block";
+    } else {
+      result.innerHTML+=`<br>🎉 총 기록: ${totalTime.toFixed(2)}초`;
+      saveLeaderboard(totalTime);
+      startBtn.textContent="다시하기";
+      startBtn.style.display="block";
+      roundIndex=0;
+    }
+
+    game.style.display="none";
+  }
+
+  function saveLeaderboard(t){
+    let data=JSON.parse(localStorage.getItem("totalLeaderboard")||"[]");
+    data.push(t);
+    data=data.sort((a,b)=>a-b).slice(0,5);
+    localStorage.setItem("totalLeaderboard",JSON.stringify(data));
+    renderRecords(data);
+  }
+
+  function renderRecords(data){
+    if(data.length===0){
+      recordsDiv.textContent="리더보드가 없습니다.";
+      return;
+    }
+
+    recordsDiv.innerHTML="<strong>🔥 총합 리더보드 TOP 5</strong><br><br>"+
+      data.map((r,i)=>`${i+1}. ${r.toFixed(2)}초`).join("<br>");
+  }
+</script></body>
+</html>
